@@ -28,7 +28,8 @@ function statusColor(status: number): string {
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 export function ResponsePanel() {
@@ -60,7 +61,7 @@ export function ResponsePanel() {
     );
   }
 
-  // Error state
+  // Error state — Code tab still works from the request (curl etc.)
   if (error) {
     return (
       <div className="flex flex-1 flex-col overflow-hidden">
@@ -72,15 +73,30 @@ export function ResponsePanel() {
           failedCount={failedCount}
           consoleCount={consoleOutput.length}
         />
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center" role="alert">
-          <AlertCircle className="h-10 w-10 text-red-500" aria-hidden="true" />
-          <div>
-            <p className="text-sm font-medium text-red-400">{error.message}</p>
-            {error.suggestion && (
-              <p className="mt-1 text-xs text-(--color-text-muted)">{error.suggestion}</p>
-            )}
+        {activeTab === "code" ? (
+          <CodeGenerationPanel />
+        ) : activeTab === "tests" && hasTestResults ? (
+          <div className="flex-1 overflow-auto p-3">
+            <TestResultsPanel
+              testResults={testResults}
+              assertionResults={assertionResults}
+            />
           </div>
-        </div>
+        ) : activeTab === "console" ? (
+          <div className="flex-1 overflow-auto p-3">
+            <ConsolePanel entries={consoleOutput} />
+          </div>
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center" role="alert">
+            <AlertCircle className="h-10 w-10 text-red-500" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-medium text-red-400">{error.message}</p>
+              {error.suggestion && (
+                <p className="mt-1 text-xs text-(--color-text-muted)">{error.suggestion}</p>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -140,6 +156,9 @@ export function ResponsePanel() {
       {response && (
         <div className={`flex-1 animate-fade-in ${activeTab === "body" ? "flex min-h-0 flex-col p-3 pb-0" : "overflow-auto p-3"}`}>
         {activeTab === "body" && (() => {
+          if (response.bodyOmitted) {
+            return <BodyOmittedBanner response={response} />;
+          }
           const language = getLanguageFromHeaders(response.headers);
           const formattedBody = tryFormatBody(response.body, language);
           return (
@@ -399,9 +418,24 @@ function ConsolePanel({ entries }: { entries: ConsoleEntry[] }) {
   );
 }
 
+function BodyOmittedBanner({ response }: { response: { fullSize?: number; sizeBytes: number } }) {
+  const { t } = useTranslation();
+  const size = formatSize(response.fullSize ?? response.sizeBytes);
+
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+      <div className="rounded bg-yellow-500/10 px-4 py-3 text-sm text-yellow-400">
+        <p className="font-medium">{t("response.bodyTooLarge", { size })}</p>
+        <p className="mt-1 text-xs text-yellow-400/80">{t("response.bodyTooLargeHint")}</p>
+      </div>
+    </div>
+  );
+}
+
 function TruncationBanner({ response }: { response: { truncated?: boolean; fullSize?: number; tempPath?: string } }) {
   const [loading, setLoading] = useState(false);
   const tab = useActiveTab();
+  const { t } = useTranslation();
 
   const handleLoadFull = async () => {
     if (!response.tempPath || !tab) return;
@@ -422,7 +456,7 @@ function TruncationBanner({ response }: { response: { truncated?: boolean; fullS
   return (
     <div className="mb-2 flex items-center gap-2 rounded bg-yellow-500/10 px-3 py-2 text-xs text-yellow-400">
       <span>
-        Response truncated (showing 1 MB of {formatSize(response.fullSize ?? 0)}).
+        {t("response.truncated", { size: formatSize(response.fullSize ?? 0) })}
       </span>
       {response.tempPath && (
         <button
@@ -430,7 +464,7 @@ function TruncationBanner({ response }: { response: { truncated?: boolean; fullS
           disabled={loading}
           className="rounded bg-yellow-500/20 px-2 py-0.5 font-medium hover:bg-yellow-500/30 disabled:opacity-50"
         >
-          {loading ? "Loading..." : "Load Full Response"}
+          {loading ? "Loading..." : t("response.loadFullResponse")}
         </button>
       )}
     </div>

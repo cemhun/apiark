@@ -41,6 +41,8 @@ pub struct ScriptedResponseData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub truncated: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_omitted: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub full_size: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temp_path: Option<String>,
@@ -422,6 +424,7 @@ pub async fn send_request_with_scripts(
         time_ms: response.time_ms,
         size_bytes: response.size_bytes,
         truncated: response.truncated,
+        body_omitted: response.body_omitted,
         full_size: response.full_size,
         temp_path: response.temp_path,
         test_results: all_tests,

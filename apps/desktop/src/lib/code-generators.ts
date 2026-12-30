@@ -18,29 +18,50 @@ function cleanGraphQLBody(body: string): string {
   return body;
 }
 
-export function generateCurl(tab: Tab): string {
-  const parts = [`curl -X ${tab.method}`];
-  // URL already contains query params (synced from Params tab)
-  parts.push(`'${tab.url}'`);
+function shellSingleQuote(value: string): string {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
 
-  for (const h of tab.headers) {
+export function generateCurl(tab: Tab): string {
+  const method = tab.method || "GET";
+  const url = tab.url || "";
+  const parts = [`curl -X ${method}`, shellSingleQuote(url)];
+
+  for (const h of tab.headers ?? []) {
     if (h.key.trim() && h.enabled) {
-      parts.push(`-H '${h.key}: ${h.value}'`);
+      parts.push(`-H ${shellSingleQuote(`${h.key}: ${h.value}`)}`);
     }
   }
 
-  if (tab.auth.type === "bearer") {
-    parts.push(`-H 'Authorization: Bearer ${tab.auth.token}'`);
-  } else if (tab.auth.type === "basic") {
-    parts.push(`-u '${tab.auth.username}:${tab.auth.password}'`);
-  } else if (tab.auth.type === "api-key" && tab.auth.addTo === "header") {
-    parts.push(`-H '${tab.auth.key}: ${tab.auth.value}'`);
+  const auth = tab.auth;
+  if (auth?.type === "bearer" && auth.token) {
+    parts.push(`-H ${shellSingleQuote(`Authorization: Bearer ${auth.token}`)}`);
+  } else if (auth?.type === "basic") {
+    parts.push(`-u ${shellSingleQuote(`${auth.username}:${auth.password}`)}`);
+  } else if (auth?.type === "api-key" && auth.addTo === "header" && auth.key) {
+    parts.push(`-H ${shellSingleQuote(`${auth.key}: ${auth.value}`)}`);
   }
 
-  if (tab.body.type !== "none" && tab.body.content.trim()) {
-    const content = tab.body.type === "json" ? cleanGraphQLBody(tab.body.content) : tab.body.content;
-    const escaped = content.replace(/'/g, "'\\''");
-    parts.push(`-d '${escaped}'`);
+  const body = tab.body;
+  if (body && body.type !== "none") {
+    if (body.type === "form-data") {
+      for (const field of body.formData ?? []) {
+        if (!field.enabled || !field.key.trim()) continue;
+        parts.push(`-F ${shellSingleQuote(`${field.key}=${field.value}`)}`);
+      }
+    } else if (body.type === "urlencoded") {
+      const pairs = (body.formData ?? [])
+        .filter((f) => f.enabled && f.key.trim())
+        .map((f) => `${encodeURIComponent(f.key)}=${encodeURIComponent(f.value)}`);
+      if (pairs.length > 0) {
+        parts.push(`-d ${shellSingleQuote(pairs.join("&"))}`);
+      } else if (body.content.trim()) {
+        parts.push(`-d ${shellSingleQuote(body.content)}`);
+      }
+    } else if (body.content.trim()) {
+      const content = body.type === "json" ? cleanGraphQLBody(body.content) : body.content;
+      parts.push(`-d ${shellSingleQuote(content)}`);
+    }
   }
 
   return parts.join(" \\\n  ");

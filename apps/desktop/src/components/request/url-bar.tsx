@@ -2,14 +2,14 @@ import { forwardRef, useState, useEffect, useMemo, useRef, useCallback } from "r
 import { useTranslation } from "react-i18next";
 import { useTabStore, useActiveTab } from "@/stores/tab-store";
 import { useEnvironmentStore } from "@/stores/environment-store";
-import type { HttpMethod, EnvironmentData } from "@apiark/types";
-import { Loader2, Send, AlertCircle, Check } from "lucide-react";
+import type { HttpMethod } from "@apiark/types";
+import { Loader2, Send, ChevronDown } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
 import { HintTooltip } from "@/components/ui/hint-tooltip";
-import { saveEnvironment } from "@/lib/tauri-api";
 import { useVariableSuggestions } from "@/lib/variables";
 import { useVariableAutocomplete } from "@/hooks/use-variable-autocomplete";
 import { VariableSuggestionList } from "@/components/ui/variable-suggestion-list";
+import { VariableChip } from "@/components/ui/variable-chip";
 
 const METHODS: HttpMethod[] = [
   "GET",
@@ -78,134 +78,6 @@ function splitUrlSegments(url: string): { type: "text" | "var"; value: string }[
     segments.push({ type: "text", value: url.slice(lastIndex) });
   }
   return segments;
-}
-
-/** Inline popover for editing a single variable value */
-function VariableEditor({
-  varName,
-  resolved,
-  onSave,
-  activeEnvName,
-}: {
-  varName: string;
-  resolved: string | undefined;
-  onSave: (name: string, value: string) => Promise<void>;
-  activeEnvName: string | null;
-}) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(resolved ?? "");
-  const [saving, setSaving] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  // Sync draft when resolved value changes externally
-  useEffect(() => {
-    if (!open) setDraft(resolved ?? "");
-  }, [resolved, open]);
-
-  // Auto-focus input when popover opens
-  useEffect(() => {
-    if (open) {
-      // Small delay so Radix finishes mounting
-      const t = setTimeout(() => inputRef.current?.focus(), 50);
-      return () => clearTimeout(t);
-    }
-  }, [open]);
-
-  const handleSave = async () => {
-    if (draft === (resolved ?? "") && resolved !== undefined) {
-      setOpen(false);
-      return;
-    }
-    setSaving(true);
-    try {
-      await onSave(varName, draft);
-      setOpen(false);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const isUnresolved = resolved === undefined;
-
-  return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
-        <button
-          type="button"
-          className={`inline rounded px-0.5 font-mono transition-colors ${
-            isUnresolved
-              ? "text-(--color-warning) bg-(--color-warning)/10 hover:bg-(--color-warning)/20"
-              : "text-(--color-accent) bg-(--color-accent)/10 hover:bg-(--color-accent)/20"
-          }`}
-          title={
-            isUnresolved
-              ? `Click to set value for ${varName}`
-              : `${varName} = ${resolved} — click to edit`
-          }
-        >
-          {`{{${varName}}}`}
-        </button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          className="z-50 w-72 rounded-xl border border-(--color-border) bg-(--color-elevated) p-3 shadow-xl"
-          sideOffset={8}
-          align="start"
-          onOpenAutoFocus={(e) => e.preventDefault()}
-        >
-          <p className="mb-1.5 text-xs font-medium text-(--color-text-secondary)">
-            <span className="font-mono text-(--color-accent)">{`{{${varName}}}`}</span>
-          </p>
-          {!activeEnvName ? (
-            <div className="flex items-start gap-2 rounded-lg bg-(--color-warning)/10 px-2.5 py-2 text-xs text-(--color-text-secondary)">
-              <AlertCircle className="mt-0.5 h-3 w-3 shrink-0 text-(--color-warning)" />
-              <span>Select an environment from the header dropdown first.</span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5">
-              <input
-                ref={inputRef}
-                type="text"
-                value={draft}
-                placeholder={`e.g. https://api.example.com`}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleSave();
-                  }
-                  if (e.key === "Escape") {
-                    setOpen(false);
-                  }
-                }}
-                disabled={saving}
-                className="flex-1 rounded border border-(--color-border) bg-(--color-bg) px-2 py-1.5 text-xs text-(--color-text-primary) placeholder-(--color-text-dimmed) outline-none transition-colors focus:border-(--color-accent)/50 disabled:opacity-50"
-              />
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="shrink-0 rounded-md bg-(--color-accent) p-1.5 text-white transition-colors hover:bg-(--color-accent-hover) disabled:opacity-50"
-                title={t("common.save")}
-              >
-                {saving ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Check className="h-3.5 w-3.5" />
-                )}
-              </button>
-            </div>
-          )}
-          {activeEnvName && (
-            <p className="mt-2 text-[10px] text-(--color-text-dimmed)">
-              Saves to <span className="font-mono">{activeEnvName}</span> environment. Press Enter to save.
-            </p>
-          )}
-          <Popover.Arrow className="fill-(--color-border)" />
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  );
 }
 
 type UrlBarProps = {
@@ -279,23 +151,6 @@ export const UrlBar = forwardRef<HTMLInputElement, UrlBarProps>(function UrlBar(
   const urlSegments = useMemo(() => (tab ? splitUrlSegments(tab.url) : []), [tab?.url]);
   const hasVariablesInUrl = urlSegments.some((s) => s.type === "var");
 
-  const handleSaveVariable = useCallback(async (varName: string, value: string) => {
-    const { activeCollectionPath, activeEnvironmentName, environments } = useEnvironmentStore.getState();
-    if (!activeCollectionPath || !activeEnvironmentName) return;
-
-    const env = environments.find((e) => e.name === activeEnvironmentName);
-    if (!env) return;
-
-    const updatedEnv: EnvironmentData = {
-      ...env,
-      variables: { ...env.variables, [varName]: value },
-    };
-    await saveEnvironment(activeCollectionPath, updatedEnv);
-    await useEnvironmentStore.getState().loadEnvironments(activeCollectionPath);
-    const resolved = await useEnvironmentStore.getState().getResolvedVariables();
-    setResolvedVars(resolved);
-  }, []);
-
   const sendBtnRef = useRef<HTMLButtonElement>(null);
 
   const flashSendButton = useCallback((success: boolean) => {
@@ -326,41 +181,35 @@ export const UrlBar = forwardRef<HTMLInputElement, UrlBarProps>(function UrlBar(
   // NOTE: Global Cmd/Ctrl+Enter is handled centrally in App.tsx via the shortcuts store.
   // A duplicate handler here was causing double-sends. Removed.
 
+  const controlH = "h-8";
+  const protocolBadgeClass =
+    `inline-flex ${controlH} shrink-0 items-center justify-center rounded-md px-2.5 text-xs font-bold leading-none`;
+
   return (
-    <div data-tour="url-bar" className="flex items-center gap-3 bg-(--color-card) px-4 py-3">
+    <div data-tour="url-bar" className="flex items-center gap-2 bg-(--color-card) px-4 py-2.5">
       {/* Method selector — show static badge for non-HTTP protocols */}
       {tab.protocol === "graphql" ? (
-        <span className="rounded-lg bg-violet-500/15 px-3 py-2 text-sm font-bold text-violet-400">
+        <span className={`${protocolBadgeClass} bg-violet-500/15 text-violet-400`}>
           GQL
         </span>
       ) : tab.protocol === "websocket" ? (
-        <span className="rounded-lg bg-cyan-500/15 px-3 py-2 text-sm font-bold text-cyan-400">
+        <span className={`${protocolBadgeClass} bg-cyan-500/15 text-cyan-400`}>
           WS
         </span>
       ) : tab.protocol === "sse" ? (
-        <span className="rounded-lg bg-orange-500/15 px-3 py-2 text-sm font-bold text-orange-400">
+        <span className={`${protocolBadgeClass} bg-orange-500/15 text-orange-400`}>
           SSE
         </span>
       ) : tab.protocol === "grpc" ? (
-        <span className="rounded-lg bg-green-500/15 px-3 py-2 text-sm font-bold text-green-400">
+        <span className={`${protocolBadgeClass} bg-green-500/15 text-green-400`}>
           gRPC
         </span>
       ) : (
-        <select
-          value={tab.method}
-          onChange={(e) => setMethod(e.target.value as HttpMethod)}
-          className={`${METHOD_COLORS[tab.method]} ${METHOD_BG[tab.method]} cursor-pointer rounded-lg px-3 py-2 text-sm font-bold outline-none transition-colors focus:ring-2 focus:ring-(--color-accent)/50`}
-        >
-          {METHODS.map((m) => (
-            <option key={m} value={m} className="text-(--color-text-primary) bg-(--color-elevated)">
-              {m}
-            </option>
-          ))}
-        </select>
+        <MethodSelect value={tab.method} onChange={setMethod} />
       )}
 
       {/* URL input with variable highlighting overlay */}
-      <div className="relative flex-1">
+      <div className="relative min-w-0 flex-1 self-center">
         <input
           ref={setRefs}
           type="text"
@@ -373,7 +222,7 @@ export const UrlBar = forwardRef<HTMLInputElement, UrlBarProps>(function UrlBar(
           onBlur={() => setInputFocused(false)}
           disabled={urlDisabled}
           placeholder={t("request.urlPlaceholder")}
-          className={`w-full rounded-lg border border-(--color-border) bg-(--color-elevated) px-4 py-2 text-sm outline-none transition-all focus:border-(--color-accent)/50 focus:ring-2 focus:ring-(--color-accent)/20 disabled:opacity-60 ${
+          className={`box-border ${controlH} w-full rounded-md border border-(--color-border) bg-(--color-elevated) px-3 text-sm leading-none outline-none transition-all focus:border-(--color-accent)/50 focus:ring-2 focus:ring-(--color-accent)/20 disabled:opacity-60 ${
             hasVariablesInUrl && !inputFocused
               ? "text-transparent caret-(--color-text-primary)"
               : "text-(--color-text-primary)"
@@ -390,7 +239,7 @@ export const UrlBar = forwardRef<HTMLInputElement, UrlBarProps>(function UrlBar(
         {/* Colored overlay — visible when input is NOT focused and URL has variables */}
         {hasVariablesInUrl && !inputFocused && (
           <div
-            className="pointer-events-none absolute inset-0 flex items-center px-4 text-sm"
+            className="pointer-events-none absolute inset-0 flex items-center px-3 text-sm leading-none"
             aria-hidden="true"
           >
             <div className="flex items-center overflow-hidden whitespace-nowrap">
@@ -401,11 +250,10 @@ export const UrlBar = forwardRef<HTMLInputElement, UrlBarProps>(function UrlBar(
                   </span>
                 ) : (
                   <span key={i} className="pointer-events-auto">
-                    <VariableEditor
+                    <VariableChip
                       varName={seg.value}
                       resolved={resolvedVars[seg.value]}
-                      onSave={handleSaveVariable}
-                      activeEnvName={activeEnvName}
+                      onSaved={setResolvedVars}
                     />
                   </span>
                 ),
@@ -420,18 +268,18 @@ export const UrlBar = forwardRef<HTMLInputElement, UrlBarProps>(function UrlBar(
 
       {/* Send button (or custom override for WS/SSE) */}
       {sendButton ?? (
-        <div className="relative">
+        <div className="relative shrink-0 self-center">
           <button
             ref={sendBtnRef}
             data-tour="send-btn"
             onClick={send}
             disabled={tab.loading || !tab.url.trim()}
-            className="flex items-center gap-2 rounded-lg bg-(--color-accent) px-5 py-2 text-sm font-semibold text-white transition-all hover:bg-(--color-accent-hover) disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98]"
+            className={`box-border flex ${controlH} items-center gap-1.5 rounded-md bg-(--color-accent) px-4 text-xs font-semibold leading-none text-white transition-all hover:bg-(--color-accent-hover) disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98]`}
           >
             {tab.loading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
-              <Send className="h-4 w-4" />
+              <Send className="h-3.5 w-3.5" />
             )}
             {t("request.send")}
           </button>
@@ -441,3 +289,51 @@ export const UrlBar = forwardRef<HTMLInputElement, UrlBarProps>(function UrlBar(
     </div>
   );
 });
+
+function MethodSelect({
+  value,
+  onChange,
+}: {
+  value: HttpMethod;
+  onChange: (method: HttpMethod) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          aria-label="HTTP method"
+          className={`${METHOD_COLORS[value]} ${METHOD_BG[value]} box-border inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-md px-2.5 text-xs font-bold leading-none outline-none transition-colors hover:brightness-110 focus-visible:ring-2 focus-visible:ring-(--color-accent)/50`}
+        >
+          <span className="min-w-[3.25rem] text-center">{value}</span>
+          <ChevronDown className="h-3 w-3 opacity-70" />
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="start"
+          sideOffset={4}
+          className="z-50 min-w-[7.5rem] overflow-hidden rounded-md border border-(--color-border) bg-(--color-elevated) p-1 shadow-lg"
+        >
+          {METHODS.map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => {
+                onChange(m);
+                setOpen(false);
+              }}
+              className={`flex w-full items-center rounded px-2.5 py-1.5 text-xs font-bold leading-none transition-colors hover:bg-(--color-card) ${
+                METHOD_COLORS[m]
+              } ${m === value ? METHOD_BG[m] : ""}`}
+            >
+              {m}
+            </button>
+          ))}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}

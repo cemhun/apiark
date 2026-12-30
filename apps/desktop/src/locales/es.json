@@ -188,6 +188,8 @@
     "compare": "Comparar",
     "loadFullResponse": "Cargar Respuesta Completa",
     "truncated": "Respuesta truncada ({{size}}). Mostrando primer 1MB.",
+    "bodyTooLarge": "Cuerpo de respuesta demasiado grande para mostrar ({{size}})",
+    "bodyTooLargeHint": "La solicitud fue exitosa. Estado, encabezados y cookies están disponibles — solo se omitió el cuerpo.",
     "noTestResults": "Sin resultados de pruebas. Agrega aserciones o scripts de prueba para ver resultados aquí.",
     "status": {
       "success": "Éxito",

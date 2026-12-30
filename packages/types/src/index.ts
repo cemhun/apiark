@@ -157,6 +157,8 @@ export interface ResponseData {
   timeMs: number;
   sizeBytes: number;
   truncated?: boolean;
+  /** Body skipped because it exceeded the 10MB in-memory limit; status/headers still valid */
+  bodyOmitted?: boolean;
   fullSize?: number;
   tempPath?: string;
 }

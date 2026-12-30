@@ -33,9 +33,9 @@ function resolvePathVariables(url: string, pathVars: Record<string, string>): st
 /** Create a copy of the tab with all variables resolved */
 function resolveTab(tab: Tab, vars: Record<string, string>): Tab {
   // For GraphQL tabs, build the JSON body from tab.graphql
-  let body = tab.body;
-  let method = tab.method;
-  let headers = tab.headers;
+  let body = tab.body ?? { type: "none" as const, content: "", formData: [] };
+  let method = tab.method || "GET";
+  let headers = tab.headers ?? [];
   if (tab.protocol === "graphql" && tab.graphql) {
     method = "POST";
     const gqlBody: Record<string, unknown> = { query: tab.graphql.query };
@@ -54,24 +54,29 @@ function resolveTab(tab: Tab, vars: Record<string, string>): Tab {
   return {
     ...tab,
     method,
-    url: resolveVariables(resolvePathVariables(tab.url, tab.pathVariables), vars),
+    url: resolveVariables(resolvePathVariables(tab.url || "", tab.pathVariables ?? {}), vars),
     headers: headers.map((h) => ({
       ...h,
       key: resolveVariables(h.key, vars),
       value: resolveVariables(h.value, vars),
     })),
-    params: tab.params.map((p) => ({
+    params: (tab.params ?? []).map((p) => ({
       ...p,
       key: resolveVariables(p.key, vars),
       value: resolveVariables(p.value, vars),
     })),
     body: {
       ...body,
-      content: resolveVariables(body.content, vars),
+      content: resolveVariables(body.content ?? "", vars),
+      formData: (body.formData ?? []).map((f) => ({
+        ...f,
+        key: resolveVariables(f.key, vars),
+        value: resolveVariables(f.value, vars),
+      })),
     },
-    auth: tab.auth.type === "bearer"
+    auth: tab.auth?.type === "bearer"
       ? { ...tab.auth, token: resolveVariables(tab.auth.token, vars) }
-      : tab.auth.type === "api-key"
+      : tab.auth?.type === "api-key"
         ? { ...tab.auth, key: resolveVariables(tab.auth.key, vars), value: resolveVariables(tab.auth.value, vars) }
         : tab.auth,
   };
@@ -93,14 +98,22 @@ export function CodeGenerationPanel() {
 
   const code = useMemo(() => {
     if (!tab) return "";
-    const resolved = resolveTab(tab, resolvedVars);
-    switch (language) {
-      case "curl":
-        return generateCurl(resolved);
-      case "javascript":
-        return generateJsFetch(resolved);
-      case "python":
-        return generatePythonRequests(resolved);
+    try {
+      const resolved = resolveTab(tab, resolvedVars);
+      switch (language) {
+        case "curl":
+          return generateCurl(resolved);
+        case "javascript":
+          return generateJsFetch(resolved);
+        case "python":
+          return generatePythonRequests(resolved);
+      }
+    } catch (err) {
+      // Always produce a usable curl baseline even if resolution fails
+      if (language === "curl") {
+        return generateCurl(tab);
+      }
+      return `// Failed to generate code: ${err instanceof Error ? err.message : String(err)}`;
     }
   }, [tab, language, resolvedVars]);
 

@@ -6,6 +6,7 @@ import {
   splitTextSegments,
 } from "@/lib/variables";
 import { VariableSuggestionList } from "@/components/ui/variable-suggestion-list";
+import { VariableChip } from "@/components/ui/variable-chip";
 
 interface VariableAutocompleteInputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> {
@@ -25,8 +26,8 @@ interface VariableAutocompleteInputProps
  * A drop-in replacement for `<input type="text">` that shows an autocomplete
  * dropdown of environment/dynamic variables whenever the user types `{{`,
  * and — once the input is blurred — highlights any `{{variable}}`
- * references it contains: accent color if the variable resolves to a
- * value (shown on hover), warning color if it's undefined.
+ * references it contains. Click a chip to view/edit its value (same UX as
+ * the URL bar).
  */
 export function VariableAutocompleteInput({
   value,
@@ -85,20 +86,11 @@ export function VariableAutocompleteInput({
                 {seg.value}
               </span>
             ) : (
-              <span
-                key={i}
-                className={`pointer-events-auto cursor-default ${
-                  resolvedVars[seg.value] === undefined
-                    ? "text-(--color-warning)"
-                    : "text-(--color-accent)"
-                }`}
-                title={
-                  resolvedVars[seg.value] === undefined
-                    ? `${seg.value} is not defined`
-                    : `${seg.value} = ${resolvedVars[seg.value]}`
-                }
-              >
-                {`{{${seg.value}}}`}
+              <span key={i} className="pointer-events-auto">
+                <VariableChip
+                  varName={seg.value}
+                  resolved={resolvedVars[seg.value]}
+                />
               </span>
             ),
           )}

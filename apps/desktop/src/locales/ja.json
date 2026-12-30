@@ -188,6 +188,8 @@
     "compare": "比較",
     "loadFullResponse": "完全なレスポンスを読み込む",
     "truncated": "レスポンスが切り詰められました ({{size}})。最初の 1MB を表示中。",
+    "bodyTooLarge": "レスポンス本文が大きすぎて表示できません ({{size}})",
+    "bodyTooLargeHint": "リクエストは成功しました。ステータス、ヘッダー、Cookie は利用可能です — 本文のみスキップされました。",
     "noTestResults": "テスト結果がありません。アサーションまたはテストスクリプトを追加すると、ここに結果が表示されます。",
     "status": {
       "success": "成功",

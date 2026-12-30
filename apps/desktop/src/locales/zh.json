@@ -188,6 +188,8 @@
     "compare": "对比",
     "loadFullResponse": "加载完整响应",
     "truncated": "响应已截断 ({{size}})。显示前 1MB。",
+    "bodyTooLarge": "响应正文过大，无法显示 ({{size}})",
+    "bodyTooLargeHint": "请求已成功。状态、标头和 Cookie 可用 — 仅跳过了正文。",
     "noTestResults": "没有测试结果。添加断言或测试脚本以在此查看结果。",
     "status": {
       "success": "成功",

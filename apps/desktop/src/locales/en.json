@@ -188,6 +188,8 @@
     "compare": "Compare",
     "loadFullResponse": "Load Full Response",
     "truncated": "Response truncated ({{size}}). Showing first 1MB.",
+    "bodyTooLarge": "Response body too large to display ({{size}})",
+    "bodyTooLargeHint": "The request succeeded. Status, headers, and cookies are available — only the body was skipped to avoid loading it into memory.",
     "noTestResults": "No test results. Add assertions or test scripts to see results here.",
     "status": {
       "success": "Success",

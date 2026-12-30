@@ -17,6 +17,10 @@ pub struct ResponseData {
     /// True if the body was truncated (original > 1MB)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub truncated: Option<bool>,
+    /// True if the body was omitted because it exceeded the in-memory limit (>10MB).
+    /// Status, headers, and cookies are still available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_omitted: Option<bool>,
     /// Full response size when truncated
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub full_size: Option<u64>,

@@ -188,6 +188,8 @@
     "compare": "비교",
     "loadFullResponse": "전체 응답 로드",
     "truncated": "응답이 잘렸습니다 ({{size}}). 처음 1MB를 표시합니다.",
+    "bodyTooLarge": "응답 본문이 너무 커서 표시할 수 없습니다 ({{size}})",
+    "bodyTooLargeHint": "요청은 성공했습니다. 상태, 헤더, 쿠키는 확인 가능합니다 — 본문만 생략되었습니다.",
     "noTestResults": "테스트 결과가 없습니다. 어설션이나 테스트 스크립트를 추가하면 여기에 결과가 표시됩니다.",
     "status": {
       "success": "성공",

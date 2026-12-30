@@ -188,6 +188,8 @@
     "compare": "Comparer",
     "loadFullResponse": "Charger la Réponse Complète",
     "truncated": "Réponse tronquée ({{size}}). Affichage du premier 1 Mo.",
+    "bodyTooLarge": "Corps de réponse trop volumineux pour l'affichage ({{size}})",
+    "bodyTooLargeHint": "La requête a réussi. Statut, en-têtes et cookies sont disponibles — seul le corps a été omis.",
     "noTestResults": "Aucun résultat de test. Ajoutez des assertions ou des scripts de test pour voir les résultats ici.",
     "status": {
       "success": "Succès",

@@ -1,6 +1,7 @@
 use crate::models::error::HttpEngineError;
 use crate::models::request::KeyValuePair;
 use crate::models::response::{CookieData, ResponseData};
+use futures_util::StreamExt;
 
 /// Maximum response body size we'll load into memory: 10MB.
 const MAX_BODY_SIZE: u64 = 10 * 1024 * 1024;
@@ -61,26 +62,55 @@ pub async fn parse_response(
         }
     }
 
-    // Check content-length before downloading
-    if let Some(len) = response.content_length() {
+    let content_length = response.content_length();
+
+    // Known oversized body: keep status/headers, skip loading body into memory
+    if let Some(len) = content_length {
         if len > MAX_BODY_SIZE {
-            return Err(HttpEngineError::ResponseTooLarge(MAX_BODY_SIZE));
+            return Ok(omitted_response(
+                status,
+                status_text,
+                headers,
+                cookies,
+                elapsed_ms,
+                len,
+            ));
         }
     }
 
-    // Read body with size limit
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|e| HttpEngineError::BodyDecodeError(e.to_string()))?;
-
-    if bytes.len() as u64 > MAX_BODY_SIZE {
-        return Err(HttpEngineError::ResponseTooLarge(MAX_BODY_SIZE));
+    // Stream body with a hard memory cap so unknown Content-Length can't OOM us
+    let mut collected: Vec<u8> = Vec::new();
+    if let Some(len) = content_length {
+        let reserve = usize::try_from(len).unwrap_or(TRUNCATE_THRESHOLD);
+        collected.reserve(reserve.min(MAX_BODY_SIZE as usize));
     }
 
-    let size_bytes = bytes.len() as u64;
+    let mut stream = response.bytes_stream();
+    let mut total: u64 = 0;
 
-    // Check if we need to truncate
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| HttpEngineError::BodyDecodeError(e.to_string()))?;
+        total = total.saturating_add(chunk.len() as u64);
+
+        if total > MAX_BODY_SIZE {
+            let size = content_length.unwrap_or(total);
+            return Ok(omitted_response(
+                status,
+                status_text,
+                headers,
+                cookies,
+                elapsed_ms,
+                size,
+            ));
+        }
+
+        collected.extend_from_slice(&chunk);
+    }
+
+    let size_bytes = collected.len() as u64;
+    let bytes = collected;
+
+    // Check if we need to truncate for UI display
     if bytes.len() > TRUNCATE_THRESHOLD {
         // Save full body to temp file
         let temp_path =
@@ -110,12 +140,13 @@ pub async fn parse_response(
             time_ms: elapsed_ms,
             size_bytes,
             truncated: Some(true),
+            body_omitted: None,
             full_size: Some(size_bytes),
             temp_path: temp_path_str,
         });
     }
 
-    let body = String::from_utf8(bytes.to_vec()).unwrap_or_else(|_| {
+    let body = String::from_utf8(bytes).unwrap_or_else(|_| {
         // For binary responses, show a placeholder
         format!("<binary data: {} bytes>", size_bytes)
     });
@@ -129,9 +160,33 @@ pub async fn parse_response(
         time_ms: elapsed_ms,
         size_bytes,
         truncated: None,
+        body_omitted: None,
         full_size: None,
         temp_path: None,
     })
+}
+
+fn omitted_response(
+    status: u16,
+    status_text: String,
+    headers: Vec<KeyValuePair>,
+    cookies: Vec<CookieData>,
+    elapsed_ms: u64,
+    size_bytes: u64,
+) -> ResponseData {
+    ResponseData {
+        status,
+        status_text,
+        headers,
+        cookies,
+        body: String::new(),
+        time_ms: elapsed_ms,
+        size_bytes,
+        truncated: Some(true),
+        body_omitted: Some(true),
+        full_size: Some(size_bytes),
+        temp_path: None,
+    }
 }
 
 /// Parse a raw Set-Cookie header string into a CookieData.
